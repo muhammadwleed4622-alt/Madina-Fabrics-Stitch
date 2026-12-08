@@ -1,0 +1,6 @@
+{
+  "name": "Madina Fabrics and Stitch",
+  "description": "Bilingual English and Roman Urdu storefront for fabrics by the metre/yard, ready-made apparel, and custom made-to-measure stitching in PKR.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
