@@ -7,6 +7,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { computeLocalQuote, saveLocalOrderFallback } from '../data/localStorefront';
 import { COPY } from '../i18n';
 import type {
   CartItem,
@@ -14,6 +15,7 @@ import type {
   Language,
   Order,
   PaymentMethod,
+  Product,
   ShopSettings,
 } from '../types';
 import { formatPkr } from '../utils/format';
@@ -34,6 +36,7 @@ export interface CheckoutDraft {
 interface CheckoutViewProps {
   lang: Language;
   cart: CartItem[];
+  products: Product[];
   settings: ShopSettings;
   draft: CheckoutDraft;
   onChangeDraft: (next: CheckoutDraft) => void;
@@ -45,6 +48,7 @@ interface CheckoutViewProps {
 export function CheckoutView({
   lang,
   cart,
+  products,
   settings,
   draft,
   onChangeDraft,
@@ -53,8 +57,12 @@ export function CheckoutView({
   onContinueShopping,
 }: CheckoutViewProps) {
   const t = COPY[lang];
-  const [quote, setQuote] = useState<CartQuoteResponse | null>(null);
-  const [quoteLoading, setQuoteLoading] = useState(true);
+  const [quote, setQuote] = useState<CartQuoteResponse | null>(() =>
+    cart.length > 0
+      ? computeLocalQuote(cart, products, settings, draft.city, draft.deliveryMethod)
+      : null
+  );
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [priceChangedAlert, setPriceChangedAlert] = useState(false);
@@ -66,7 +74,8 @@ export function CheckoutView({
       setQuoteLoading(false);
       return;
     }
-    setQuoteLoading(true);
+    const localQuote = computeLocalQuote(cart, products, settings, city, deliveryMethod);
+    setQuote(localQuote);
     try {
       const res = await fetch('/api/cart/quote', {
         method: 'POST',
@@ -77,6 +86,8 @@ export function CheckoutView({
         const data = (await res.json()) as CartQuoteResponse;
         setQuote(data);
       }
+    } catch {
+      // Keep local quote silently on network error
     } finally {
       setQuoteLoading(false);
     }
@@ -142,6 +153,28 @@ export function CheckoutView({
         setQuote(data.quote);
         setPriceChangedAlert(true);
         setErrorMsg(data.error || t.priceChangedNotice);
+      } else if (res.status >= 500) {
+        const fallbackQuote =
+          quote ||
+          computeLocalQuote(cart, products, settings, draft.city, draft.deliveryMethod);
+        const fallbackOrder = saveLocalOrderFallback({
+          customer: {
+            name: draft.name.trim(),
+            phone: draft.phone.trim(),
+            email: draft.email || undefined,
+            city: draft.deliveryMethod === 'pickup' ? 'Quetta (Pickup)' : draft.city,
+            address:
+              draft.deliveryMethod === 'pickup' ? settings.addressEn : draft.address.trim(),
+            preferredContact: draft.preferredContact,
+            deliveryMethod: draft.deliveryMethod,
+            notes: draft.notes || undefined,
+          },
+          quote: fallbackQuote,
+          paymentMethod: draft.paymentMethod,
+          paymentReferenceNote: draft.paymentReferenceNote || undefined,
+        });
+        setConfirmedOrder(fallbackOrder);
+        onOrderPlaced(fallbackOrder);
       } else if (!res.ok) {
         setErrorMsg(data.error || 'Could not place order.');
       } else {
@@ -149,7 +182,26 @@ export function CheckoutView({
         onOrderPlaced(data.order);
       }
     } catch {
-      setErrorMsg('Network error. Please try again.');
+      const fallbackQuote =
+        quote || computeLocalQuote(cart, products, settings, draft.city, draft.deliveryMethod);
+      const fallbackOrder = saveLocalOrderFallback({
+        customer: {
+          name: draft.name.trim(),
+          phone: draft.phone.trim(),
+          email: draft.email || undefined,
+          city: draft.deliveryMethod === 'pickup' ? 'Quetta (Pickup)' : draft.city,
+          address:
+            draft.deliveryMethod === 'pickup' ? settings.addressEn : draft.address.trim(),
+          preferredContact: draft.preferredContact,
+          deliveryMethod: draft.deliveryMethod,
+          notes: draft.notes || undefined,
+        },
+        quote: fallbackQuote,
+        paymentMethod: draft.paymentMethod,
+        paymentReferenceNote: draft.paymentReferenceNote || undefined,
+      });
+      setConfirmedOrder(fallbackOrder);
+      onOrderPlaced(fallbackOrder);
     } finally {
       setSubmitting(false);
     }

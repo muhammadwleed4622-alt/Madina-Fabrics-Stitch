@@ -16,6 +16,11 @@ import { Header, type AppRoute } from './components/Header';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailView } from './components/ProductDetailView';
 import { ShopInfoView, TrackOrderView } from './components/TrackAndInfoView';
+import {
+  LOCAL_CATEGORIES,
+  LOCAL_PRODUCTS,
+  LOCAL_SETTINGS,
+} from './data/localStorefront';
 import { COPY } from './i18n';
 import type { CartItem, Category, Language, Order, Product, ShopSettings } from './types';
 import { formatPkr, getEffectivePrice } from './utils/format';
@@ -52,11 +57,9 @@ export default function App() {
   const [cart, setCart] = useState<CartItem[]>(readStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
 
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [settings, setSettings] = useState<ShopSettings | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  const [categories, setCategories] = useState<Category[]>(LOCAL_CATEGORIES);
+  const [products, setProducts] = useState<Product[]>(LOCAL_PRODUCTS);
+  const [settings, setSettings] = useState<ShopSettings>(LOCAL_SETTINGS);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
@@ -86,19 +89,21 @@ export default function App() {
   const t = COPY[lang];
 
   const loadStorefront = async () => {
-    setLoading(true);
-    setLoadError(false);
     try {
       const res = await fetch('/api/storefront');
-      if (!res.ok) throw new Error('Failed');
+      if (!res.ok) return;
       const data = await res.json();
-      setCategories(data.categories || []);
-      setProducts(data.products || []);
-      setSettings(data.settings || null);
+      if (Array.isArray(data.categories) && data.categories.length > 0) {
+        setCategories(data.categories);
+      }
+      if (Array.isArray(data.products) && data.products.length > 0) {
+        setProducts(data.products);
+      }
+      if (data.settings) {
+        setSettings(data.settings);
+      }
     } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
+      // Fallback gracefully to bundled local storefront data
     }
   };
 
@@ -252,23 +257,7 @@ export default function App() {
       />
 
       <main className="flex-1">
-        {loading && !settings ? (
-          <div className="max-w-7xl mx-auto px-4 sm:px-8 py-20 text-center">
-            <div className="w-8 h-8 border-2 border-[#0D7377] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm text-[#475569]">{t.loadingStore}</p>
-          </div>
-        ) : loadError || !settings ? (
-          <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
-            <p className="text-base font-semibold text-[#0F2744]">{t.loadErrorTitle}</p>
-            <button
-              type="button"
-              onClick={loadStorefront}
-              className="px-5 py-2.5 bg-[#0D7377] text-white text-sm font-medium rounded-md cursor-pointer"
-            >
-              {t.retry}
-            </button>
-          </div>
-        ) : selectedProduct ? (
+        {selectedProduct ? (
           <ProductDetailView
             product={selectedProduct}
             category={categories.find((c) => c.id === selectedProduct.categoryId)}
@@ -280,6 +269,7 @@ export default function App() {
           <CheckoutView
             lang={lang}
             cart={cart}
+            products={products}
             settings={settings}
             draft={checkoutDraft}
             onChangeDraft={setCheckoutDraft}

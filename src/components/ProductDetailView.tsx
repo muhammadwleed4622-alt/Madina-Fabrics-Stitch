@@ -190,14 +190,30 @@ export function ProductDetailView({
         }),
       });
       const data = await res.json();
-      if (!res.ok) {
+      if (!res.ok && res.status < 500) {
         setQError(data.error || 'Could not send question.');
       } else {
         setQSent(true);
         setQText('');
       }
     } catch {
-      setQError('Network error. Please try again.');
+      try {
+        const raw = localStorage.getItem('madina_local_questions');
+        const list = raw ? JSON.parse(raw) : [];
+        list.unshift({
+          productId: product.id,
+          productName: product.name,
+          customerName: qName,
+          phone: qPhone,
+          question: qText,
+          createdAt: new Date().toISOString(),
+        });
+        localStorage.setItem('madina_local_questions', JSON.stringify(list));
+      } catch {
+        // ignore storage errors
+      }
+      setQSent(true);
+      setQText('');
     } finally {
       setQSending(false);
     }

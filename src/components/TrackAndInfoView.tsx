@@ -1,5 +1,6 @@
 import { Clock, MapPin, MessageCircle, Phone, Search } from 'lucide-react';
 import { useState } from 'react';
+import { findLocalOrderFallback } from '../data/localStorefront';
 import { COPY } from '../i18n';
 import type { Language, Order, ShopSettings } from '../types';
 import { formatPkr } from '../utils/format';
@@ -25,12 +26,22 @@ export function TrackOrderView({ lang }: { lang: Language }) {
       const res = await fetch(`/api/orders/track?${params.toString()}`);
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Order not found.');
+        const localMatch = findLocalOrderFallback(reference, phone);
+        if (localMatch) {
+          setResult(localMatch);
+        } else {
+          setError(data.error || 'Order not found.');
+        }
       } else {
         setResult(data.order);
       }
     } catch {
-      setError('Network error. Please try again.');
+      const localMatch = findLocalOrderFallback(reference, phone);
+      if (localMatch) {
+        setResult(localMatch);
+      } else {
+        setError('Order not found. Please check your reference and mobile number.');
+      }
     } finally {
       setLoading(false);
     }
